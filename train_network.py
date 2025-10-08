@@ -26,11 +26,15 @@ from datasets.dataset_factory import get_dataset
 def main(cfg: DictConfig):
 
     torch.set_float32_matmul_precision('high')
+
+    # Use 'auto' strategy for single GPU, 'ddp' for multi-GPU
+    strategy = "auto" if cfg.general.num_devices == 1 else "ddp"
+
     if cfg.general.mixed_precision:
-        fabric = Fabric(accelerator="cuda", devices=cfg.general.num_devices, strategy="ddp",
+        fabric = Fabric(accelerator="cuda", devices=cfg.general.num_devices, strategy=strategy,
                         precision="16-mixed")
     else:
-        fabric = Fabric(accelerator="cuda", devices=cfg.general.num_devices, strategy="ddp")
+        fabric = Fabric(accelerator="cuda", devices=cfg.general.num_devices, strategy=strategy)
     fabric.launch()
 
     if fabric.is_global_zero:
@@ -159,7 +163,8 @@ def main(cfg: DictConfig):
     iteration = first_iter
 
     for num_epoch in range((cfg.opt.iterations + 1 - first_iter)// len(dataloader) + 1):
-        dataloader.sampler.set_epoch(num_epoch)        
+        if hasattr(dataloader.sampler, 'set_epoch'):
+            dataloader.sampler.set_epoch(num_epoch)        
 
         for data in dataloader:
             iteration += 1

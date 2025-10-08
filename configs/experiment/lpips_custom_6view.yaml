@@ -1,0 +1,16 @@
+# @package _global_
+# Stage 2 configuration for 6-view model
+# Load Stage 1 checkpoint and finetune with LPIPS loss
+#
+# Usage:
+#   1. Wait for Stage 1 to finish (200k iterations)
+#   2. Find checkpoint: outputs/YYYY-MM-DD/HH-MM-SS/model_200000.pth
+#   3. Set pretrained_ckpt below to that path
+#   4. Run: python train_network.py +dataset=custom_6view cam_embd=pose_pos +experiment=lpips_custom_6view
+
+opt:
+  iterations: 30001  # Stage 2: 30k iterations (~13 epochs)
+  pretrained_ckpt: null  # IMPORTANT: Set to Stage 1 checkpoint path before running
+  lambda_lpips: 0.34  # LPIPS loss weight (same as original)
+  base_lr: 0.000063  # Lower learning rate for finetuning
+  batch_size: 4  # Keep same as Stage 1

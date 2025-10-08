@@ -1,0 +1,40 @@
+# @package _global_
+# Custom configuration for 6-view training on Objaverse-LVIS (46k objects)
+# Views 000-005: input for prediction
+# Views 006-011: supervision targets
+#
+# Hardware: 1x RTX A6000 48GB
+# Training time: Stage 1 ~139h (6 days), Stage 2 ~21h (1 day)
+
+defaults:
+  - objaverse
+
+general:
+  num_devices: 1
+  mixed_precision: true
+
+data:
+  category: objaverse
+  training_resolution: 128
+  subset: -1  # Use all 46k objects (-1 = all data)
+  input_images: 6  # Use first 6 views (000-005) as input
+  fov: 49.134342641202636  # Match exact FOV from rendering code
+  znear: 0.8
+  zfar: 3.2  # Match original Objaverse (camera at 2.0, objects up to ~1.2 radius)
+  origin_distances: false
+  white_background: true
+
+opt:
+  imgs_per_obj: 12  # Total views: 6 input + 6 supervision
+  batch_size: 4  # RTX A6000 48GB: batch 4 = ~36GB (safe), batch 6 = OOM
+  base_lr: 0.00005
+  iterations: 200001  # Stage 1: 200k iters = 17.5 epochs (vs original 122 epochs for 1-view)
+
+  # Advanced settings
+  loss: l2
+  lambda_lpips: 0.0  # No LPIPS in Stage 1, added in Stage 2
+  ema:
+    use: true
+    update_every: 10
+    update_after_step: 100
+    beta: 0.9999

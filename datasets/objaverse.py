@@ -13,10 +13,10 @@ from .shared_dataset import SharedDataset
 from utils.graphics_utils import getProjectionMatrix, fov2focal
 from utils.camera_utils import get_loop_cameras
 
-OBJAVERSE_ROOT = None # Change this to your data directory
+OBJAVERSE_ROOT = "/home/rendering_splatter_image" # Change this to your data directory
 OBJAVERSE_LVIS_ANNOTATION_PATH = None # Change this to your filtering .json path
 assert OBJAVERSE_ROOT is not None, "Update dataset path"
-assert OBJAVERSE_LVIS_ANNOTATION_PATH is not None, "Update filtering .json path"
+# assert OBJAVERSE_LVIS_ANNOTATION_PATH is not None, "Update filtering .json path"
 
 class ObjaverseDataset(SharedDataset):
     def __init__(self,
@@ -28,9 +28,14 @@ class ObjaverseDataset(SharedDataset):
         self.cfg = cfg
         self.root_dir = OBJAVERSE_ROOT
 
-        # load the file names
-        with open(OBJAVERSE_LVIS_ANNOTATION_PATH) as f:
-            self.paths = json.load(f)
+        # load the file names - read directly from directory
+        if OBJAVERSE_LVIS_ANNOTATION_PATH is not None:
+            with open(OBJAVERSE_LVIS_ANNOTATION_PATH) as f:
+                self.paths = json.load(f)
+        else:
+            # Read all subdirectories in the root directory
+            self.paths = sorted([d for d in os.listdir(self.root_dir)
+                               if os.path.isdir(os.path.join(self.root_dir, d))])
 
         # split the dataset for training and validation
         total_objects = len(self.paths)
@@ -42,7 +47,7 @@ class ObjaverseDataset(SharedDataset):
             raise NotImplementedError # Objaverse does not have separate test subset
         else:
             self.paths = self.paths[:math.floor(total_objects / 100. * 99.)] # used first 99% as training
-        
+
         if cfg.data.subset != -1:
             self.paths = self.paths[:cfg.data.subset]
 
@@ -81,8 +86,11 @@ class ObjaverseDataset(SharedDataset):
         if self.dataset_name != "train":
             indexes = torch.arange(num_views)
         else:
-            indexes = torch.randperm(len(paths))[:num_views]
-            indexes = torch.cat([indexes[:self.cfg.data.input_images], indexes], dim=0)
+            # Use fixed sequential indices instead of random sampling
+            # First input_images views (e.g., 000-005) for input
+            # Remaining views (e.g., 006-011) for supervision
+            indexes = torch.arange(num_views)
+            # No need to concatenate or shuffle - use sequential order
 
         # load the images and cameras
         for i in indexes:
@@ -202,7 +210,7 @@ class ObjaverseDataset(SharedDataset):
     def __getitem__(self, index):
         # load the rendered images
         filename = os.path.join(self.root_dir, self.paths[index])
-        paths = glob.glob(filename + '/*.png')
+        paths = sorted(glob.glob(filename + '/*.png'))  # Sort to ensure 000-011 order
 
         if self.dataset_name == "vis":
             images_and_camera_poses = self.load_loop(paths, 200)
@@ -217,7 +225,7 @@ class ObjaverseDataset(SharedDataset):
                 print("Found an error with path {}, loading from \
                       8e348d4d2f2949cf88bd896a92a4364d instead").format(self.paths[index])
                 filename = os.path.join(self.root_dir, '8e348d4d2f2949cf88bd896a92a4364d')
-                paths = glob.glob(filename + '/*.png')
+                paths = sorted(glob.glob(filename + '/*.png'))  # Sort here too
                 num_views = len(paths)
                 images_and_camera_poses = self.load_imgs_and_convert_cameras(paths, num_views)
 
