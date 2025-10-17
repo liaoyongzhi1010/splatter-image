@@ -245,12 +245,49 @@ def main(cfg: DictConfig):
             if cfg.data.category == "hydrants" or cfg.data.category == "teddybears":
                 total_loss = total_loss + big_gaussian_reg_loss + small_gaussian_reg_loss
 
-            assert not total_loss.isnan(), "Found NaN loss!"
+            # ========== NaN Detection ==========
+            assert not total_loss.isnan(), f"Found NaN loss at iteration {iteration}!"
+
+            # Check for abnormally large loss (often precedes NaN)
+            if total_loss.item() > 1e6:
+                print(f"WARNING: Very large loss {total_loss.item():.2e} at iteration {iteration}")
+
             print("finished forward {} on process {}".format(iteration, fabric.global_rank))
             fabric.backward(total_loss)
 
+            # Check gradients for NaN before optimizer step
+            has_nan_grad = False
+            for name, param in gaussian_predictor.named_parameters():
+                if param.grad is not None:
+                    if torch.isnan(param.grad).any():
+                        print(f"ERROR: Found NaN gradient in {name} at iteration {iteration}")
+                        has_nan_grad = True
+                    elif torch.isinf(param.grad).any():
+                        print(f"ERROR: Found Inf gradient in {name} at iteration {iteration}")
+                        has_nan_grad = True
+
+            if has_nan_grad:
+                raise RuntimeError(f"Found NaN/Inf gradients at iteration {iteration}. Training stopped.")
+
             # ============ Optimization ===============
+            # Gradient clipping to prevent exploding gradients
+            torch.nn.utils.clip_grad_norm_(gaussian_predictor.parameters(), max_norm=1.0)
+
             optimizer.step()
+
+            # Check model parameters for NaN after optimizer step
+            has_nan_param = False
+            for name, param in gaussian_predictor.named_parameters():
+                if torch.isnan(param).any():
+                    print(f"ERROR: Found NaN in parameter {name} at iteration {iteration}")
+                    has_nan_param = True
+                elif torch.isinf(param).any():
+                    print(f"ERROR: Found Inf in parameter {name} at iteration {iteration}")
+                    has_nan_param = True
+
+            if has_nan_param:
+                raise RuntimeError(f"Found NaN/Inf in model parameters at iteration {iteration}. Training stopped.")
+
             optimizer.zero_grad()
             print("finished opt {} on process {}".format(iteration, fabric.global_rank))
 

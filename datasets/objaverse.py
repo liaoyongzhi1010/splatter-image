@@ -13,8 +13,9 @@ from .shared_dataset import SharedDataset
 from utils.graphics_utils import getProjectionMatrix, fov2focal
 from utils.camera_utils import get_loop_cameras
 
-OBJAVERSE_ROOT = "/home/rendering_splatter_image" # Change this to your data directory
+OBJAVERSE_ROOT = "/home/rendering_splatter_image_backup" # Change this to your data directory
 OBJAVERSE_LVIS_ANNOTATION_PATH = None # Change this to your filtering .json path
+OBJAVERSE_BLACKLIST_PATH = os.path.join(os.path.dirname(__file__), '..', 'data_blacklist.json')
 assert OBJAVERSE_ROOT is not None, "Update dataset path"
 # assert OBJAVERSE_LVIS_ANNOTATION_PATH is not None, "Update filtering .json path"
 
@@ -36,6 +37,21 @@ class ObjaverseDataset(SharedDataset):
             # Read all subdirectories in the root directory
             self.paths = sorted([d for d in os.listdir(self.root_dir)
                                if os.path.isdir(os.path.join(self.root_dir, d))])
+
+        # Load blacklist and filter out bad data
+        blacklist = set()
+        if os.path.exists(OBJAVERSE_BLACKLIST_PATH):
+            with open(OBJAVERSE_BLACKLIST_PATH, 'r') as f:
+                blacklist_data = json.load(f)
+                blacklist = set(blacklist_data.get('bad_objects', []))
+            print(f'Loaded blacklist with {len(blacklist)} bad objects')
+
+            # Filter out blacklisted objects
+            original_count = len(self.paths)
+            self.paths = [p for p in self.paths if p not in blacklist]
+            filtered_count = original_count - len(self.paths)
+            print(f'Filtered out {filtered_count} bad objects ({filtered_count/original_count*100:.2f}%)')
+            print(f'Remaining objects: {len(self.paths)}')
 
         # split the dataset for training and validation
         total_objects = len(self.paths)
